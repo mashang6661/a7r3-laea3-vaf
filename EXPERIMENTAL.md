@@ -1,38 +1,33 @@
-# v1-beta 实验清单与风险
+# v1-beta 实验清单与风险 / Experimental Manifest and Risks
 
-`v1-beta` 不是稳定版。所有节拍器版本都依赖 Linux 内核线程在运行时向 Sony RTOS 共享内存写入控制相位；它没有 Flash 持久化，但相机“关机”可能只进入待机而不清除 RAM。
+本版本不是稳定版。节拍器由 Linux 线程控制 Sony RTOS 共享状态；相机待机可能不清除 RAM。
 
-## 使用节拍器前
+This is not stable. Pacer builds use a Linux thread to control state shared with Sony RTOS; camera standby may retain RAM.
 
-1. 相机必须正常开机、屏幕可见、处于视频 AF-C。
-2. 仅在相位引擎就绪后加载节拍器。
-3. 结束拍摄后，**先卸载模块并核对还原成功**。
-4. 只有看到 `(none)` 后才允许关闭相机电源或拔线。
-5. 发现黑屏、频闪、马达不停或读数异常时，立即卸载；无法卸载则关闭电源并取出电池至少 10 秒。
+## 使用要求 / Requirements
 
-## 产物状态
+1. 屏幕正常、视频 AF-C，且相位引擎已就绪后才加载。/ Load only when the screen works, Movie AF-C is active, and the phase engine is ready.
+2. 用完先卸载并确认 `restore ... ret=0`、`RMMOD_RC_0`、`(none)`。/ Unload first and verify `restore ... ret=0`, `RMMOD_RC_0`, and `(none)`.
+3. 黑屏、频闪或马达不停时立即卸载；否则关机并取电池至少 10 秒。/ On a black screen, flicker, or persistent motor activity, unload immediately; otherwise power off and remove the battery for at least 10 seconds.
 
-| 文件 | 状态 | 实机结果 | 风险 |
+## 产物 / Artifacts
+
+| 文件 / File | 状态 / Status | 结果 / Result | 风险 / Risk |
 | --- | --- | --- | --- |
-| `a7r3_laea3_v7f_300_1500.ko` | 有条件可用 | 观察到自动追焦，半按可用；速度较慢 | 直接关机后线程可能继续运行；必须先卸载 |
-| `a7r3_laea3_v7f_pacer_500_500.ko` | 仅遥测验证 | 周期更快，短时日志完整 | 运行时直接关机/开机可能黑屏；不建议加载 |
-| `quarantined/a7r3_laea3_vaf_v7d_warm.ko` | 隔离 | `autoflag` 负反馈未形成稳定脉冲 | 可能长期占用 AF 命令 |
-| `quarantined/a7r3_laea3_v7g_gated.ko` | 隔离 | 冷启动/就绪门控实验失败 | 可能黑屏 |
-| `quarantined/a7r3_laea3_v7g_ready_gate_candidate.ko` | 隔离 | 待机门控依赖 `g206f4`，无法独立识别关机 | 关机时马达可能继续工作 |
+| `v7f_300_1500.ko` | 有条件可用 / Conditionally usable | 自动追焦与半按可用，较慢 / Tracking and half-press worked; slow | 必须先卸载再关机 / Must unload before power-off |
+| `v7f_pacer_500_500.ko` | 仅遥测 / Telemetry only | 更快 / Faster | 直接关机再开可能黑屏 / Off/on may black-screen |
+| `quarantined/` | 隔离 / Quarantined | 失败中间版本 / Failed intermediates | 不要加载 / Do not load |
 
-## 已知失败路线
+## 已排除路线 / Rejected Approaches
 
-- 全局固定 `uc_AfCmd`；
-- 将物理输入表长期固定在活跃值；
-- 将空闲命令全局映射为 `024d`；
-- 强制原生 E 口 `0243` 覆盖；
-- 长期把 `AF_OBJ+0x1b2` 固定在 `024d`；
-- Linux 线程运行时热切换注入代码；
-- Cortex-A9 计时器 cave：在 RTOS 中触发未定义指令。
+- 固定或伪造全局/物理 AF 命令。/ Pinning or forging global/physical AF commands.
+- 长期锁定 `AF_OBJ+0x1b2`。/ Latching `AF_OBJ+0x1b2`.
+- Linux 线程运行时热切代码。/ Runtime code switching by a Linux thread.
+- Cortex-A9 计时器 cave 在 RTOS 中触发未定义异常。/ The timer cave raised an undefined exception in RTOS.
 
-这些路线已导致半按边沿丢失、黑屏或频闪，不应重新用于日常使用。
+## 下一步 / Next Step
 
-## 下一步安全目标
+将调度移入 Sony RTOS 原生回调，并通过“开机→自动追焦→关机→再开机→自动恢复”的完整验证后才进入 `v1`。
 
-在 Sony RTOS 原生周期回调中完成调度，彻底删除 Linux 线程和跨核写入。只有这种实现通过“开机 -> 自动追焦 -> 关闭电源 -> 再次开机 -> 自动恢复”的完整测试后，才会进入 `v1` 稳定线。
+Move scheduling into a native Sony RTOS callback. A build enters `v1` only after full boot → tracking → power-off → boot → recovery validation.
 
