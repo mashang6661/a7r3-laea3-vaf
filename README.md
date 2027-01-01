@@ -1,46 +1,39 @@
-# A7R3 LA-EA3 Video AF Research
+# A7R3 LA-EA3 视频相位对焦研究 / Video AF Research
 
-ILCE-7RM3（固件 v3.10）+ LA-EA3 + SSM/SAM A 口镜头的纯 RAM 视频相位对焦研究。
+ILCE-7RM3 v3.10 + LA-EA3 + SSM/SAM A 口镜头的纯 RAM 视频相位对焦研究。/ Pure-RAM video phase-AF research for ILCE-7RM3 v3.10 with LA-EA3 and SSM/SAM lenses.
 
-本项目不会修改 Flash。所有补丁都在运行时写入相机 RAM；卸载模块、断电或取出电池后恢复原厂状态。
+> **警告 / Warning**
+> 这是非官方研究项目。错误使用可能导致黑屏、马达持续工作或死机；异常时关机并取出电池至少 10 秒。/ This is unofficial research. Misuse may cause a black screen, continuous motor activity, or a hang. Power off and remove the battery for at least 10 seconds on any anomaly.
 
-> [!WARNING]
-> 这是面向研究者的实验项目，不是 Sony 官方产品。错误操作可能导致黑屏、镜头马达持续工作、电量耗尽或相机死机。请先阅读 [DISCLAIMER.md](DISCLAIMER.md)。不要在带电状态下直接拔线；出现异常时关机并取出电池至少 10 秒。
+## 当前结果 / Current Results
 
-## 当前结果
+### v1 / v5e 稳定基线 / Stable Baseline
 
-### v1 / v5e 稳定基线
+[`a7r3_laea3_vaf_v5e.ko`](artifacts/v1/a7r3_laea3_vaf_v5e.ko)：23 sites / 80 B，无节拍线程、代码 cave 或运行时切换。/ 23 sites / 80 B, with no pacer thread, code cave, or runtime switching.
 
-[`a7r3_laea3_vaf_v5e.ko`](artifacts/v1/a7r3_laea3_vaf_v5e.ko) 是当前建议保留的稳定基线。
+- 拍照 PDAF 正常；视频半按可进入相位 AF。/ Still-image PDAF works; Movie half-press enters phase AF.
+- 视频焦点框尚未恢复，无半按时不会自动追焦。/ The Movie focus frame remains unresolved, and there is no autonomous tracking without half-press.
 
-- 23 个原地补丁位点，共 80 字节；
-- 不包含 Linux 节拍线程、代码 cave 或关机热切换逻辑；
-- 拍照原生 PDAF 保持正常；
-- 视频 AF-C 下轻按半快门可进入相位 AF；
-- 视频焦点框仍未恢复；
-- 无半按时不会产生原生连续自动追焦请求。
-
-真机日志确认的视频半按链路：
+确认链路 / Verified chain:
 
 ```text
-0207 -> 024d
-AF_OBJ+0x1a4 = 1
-State 0 -> 5 -> 7
-g206f4 = 2
-松开后返回 0207
+0207 -> 024d -> AF_OBJ+0x1a4=1 -> State 5/7 -> g206f4=2
+release -> 0207
 ```
 
-冷启动或重新加载后，Layer 1 能力字段可能需要重新挂载镜头或轻按一次半快门完成协商。
+冷启动后可能需要重装镜头或轻按半快门完成协商。/ A cold start may require re-seating the lens or one half-press.
 
-### v1-beta / 节拍器实验
+### v1-beta / 节拍器实验 / Pacing Experiments
 
-`v1-beta` 是预发布实验，不应作为日常固件使用。
+`v1-beta` 是预发布实验，不应用于日常拍摄。/ `v1-beta` is a pre-release and is not for normal shooting.
 
-- `a7r3_laea3_v7f_300_1500.ko`：已实机观察到无半按自动追焦，同时保留半按；但节拍线程在相机待机 RAM 中继续运行，**关机前必须先卸载模块**。
-- `a7r3_laea3_v7f_pacer_500_500.ko`：更快节拍，只完成短时遥测验证；直接关机可能导致再次开机黑屏。
-- `quarantined/`：失败或未验证的中间版本，仅用于审计，**不要加载**。
+- `v7f_300_1500`：实机观察到自动追焦与半按，但关机前必须卸载。/ Observed autonomous tracking and half-press, but unload before power-off.
+- `v7f_pacer_500_500`：更快，仅短时遥测验证，直接关机再开可能黑屏。/ Faster, short-run telemetry only; direct off/on may black-screen.
+- `quarantined/`：失败版本，仅用于审计，不要加载。/ Failed builds kept for audit only; do not load.
 
-详细风险与卸载要求见 [`v1-beta` 分支的 EXPERIMENTAL.md](https://github.com/mashang6661/a7r3-laea3-vaf/blob/v1-beta/EXPERIMENTAL.md)。测试节拍器后，关闭相机电源前必须先在主机端卸载模块并确认：
+风险和卸载步骤见 [`v1-beta` 的 EXPERIMENTAL.md](https://github.com/mashang6661/a7r3-laea3-vaf/blob/v1-beta/EXPERIMENTAL.md)。/ See [EXPERIMENTAL.md on `v1-beta`](https://github.com/mashang6661/a7r3-laea3-vaf/blob/v1-beta/EXPERIMENTAL.md).
+
+关闭相机前必须确认 / Confirm before power-off:
 
 ```text
 restore ... sites ret=0
@@ -48,59 +41,33 @@ RMMOD_RC_0
 (none)
 ```
 
-## 已确认的硬件与环境
+## 环境 / Environment
 
-- Sony ILCE-7RM3，固件 v3.10（build `37113_08.2019110603`）；
-- Sony LA-EA3；
-- Carl Zeiss Vario-Sonnar T* 24-70mm F2.8 ZA SSM；
-- Linux 内核 ABI 标记 `3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7`；
-- 通过 `a7r3-ram-extension-menu` 的 USB Service Mode 工具链加载。
+- ILCE-7RM3 v3.10，build `37113_08.2019110603`；LA-EA3；Zeiss 24-70 F2.8 ZA SSM。
+- ILCE-7RM3 v3.10 build `37113_08.2019110603`; LA-EA3; Zeiss 24-70 F2.8 ZA SSM.
+- Linux ABI `3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7`；通过 `a7r3-ram-extension-menu` USB Service Mode 加载。
+- Linux ABI `3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7`; loaded via `a7r3-ram-extension-menu` USB Service Mode.
+- 不包含 Sony 固件或专有二进制。/ No Sony firmware or proprietary binaries are included.
 
-其他 SSM/SAM 镜头可能可用，但尚未系统验证。原生 E 口镜头与 LA-EA2/4/5 不属于本项目的目标组合。
-
-## 仓库内容
-
-```text
-src/                 补丁表、纯 RAM 模块、只读遥测记录仪
-tools/               构建校验与 USB 注入脚本
-artifacts/v1/        v1 稳定基线二进制（实验产物仅位于 v1-beta 分支）
-```
-
-仓库不包含 Sony 固件或专有二进制内容。使用本地合法获取的固件进行只读离线校验和加载。
-
-## 构建与校验
+## 构建 / Build
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install ziglang
-.\.venv\Scripts\python tools\build_laea3_kmod.py --verify-avcam <合法的 av-cam.bin>
+.\.venv\Scripts\python tools\build_laea3_kmod.py --verify-avcam <合法的 av-cam.bin / lawful av-cam.bin>
 ```
 
-构建器会：
+构建器执行原字节校验、ARM32 ELF 检查、反向还原和 SHA-256 验证。/ The builder performs pre-image checks, ARM32 ELF validation, reverse restoration, and SHA-256 verification.
 
-1. 校验全部补丁位点的原字节；
-2. 生成 ARM32 ELF 内核模块；
-3. 检查元数据、重定位与未解析符号；
-4. 反向还原并比较 SHA-256；
-5. 失败时由模块执行 Fail-Closed 原字节检查，不写入不匹配的固件。
+## 边界 / Boundaries
 
-## 使用边界
+- 仅 ILCE-7RM3 v3.10；纯 RAM；不得写 Flash。/ ILCE-7RM3 v3.10 only; RAM-only; never write Flash.
+- 建议 M/S 固定光圈，减少机械光圈动作。/ Prefer M/S fixed aperture to reduce mechanical aperture activity.
+- 节拍器不是稳定功能；关机前必须卸载。/ Pacing is experimental; always unload before power-off.
 
-- 仅支持上述 ILCE-7RM3 v3.10；其他固件会因原字节不匹配而拒绝加载。
-- 必须使用纯 RAM 加载路径；不要将本仓库内容写入 Flash。
-- 视频测试建议使用 M/S 固定光圈，避免 LA-EA3 机械光圈机构频繁动作。
-- 节拍器版本仍存在电源管理缺陷；在原生 RTOS 调度完成前，必须先卸载再关机。
-- 拍摄前请确认模块状态、电量与恢复路径。
+## 持续改进 / Ongoing Work
 
-## 持续改进
+继续采集原生 E 口参考日志、追踪自动 AF 请求源、将调度迁入 Sony RTOS 原生回调，并验证更多镜头和视频格式。
 
-项目仍在持续研究：
-
-1. 用原生 E 口镜头采集无半按视频 AF-C 的参考日志；
-2. 追踪自动 AF 请求的真正上游生产者，避免外部节拍器；
-3. 将调度完全放入 Sony RTOS 原生周期回调，实现待机关机/开机自然暂停与恢复；
-4. 验证更多 SSM/SAM 镜头和视频格式；
-5. 在安全门控完善前，`v1` 继续只代表半按相位 AF 稳定基线。
-
-欢迎提供可复现的只读日志、反汇编证据和硬件测试结果。
+Work continues on native E-mount reference traces, the automatic AF request source, RTOS-native scheduling, and validation across more lenses and Movie formats.
 
