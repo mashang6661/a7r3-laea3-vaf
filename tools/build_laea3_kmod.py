@@ -4,7 +4,7 @@
 Targets:
   - build/a7r3_laea3_probe.ko   (read-only telemetry + 21-site pre-flight check)
   - build/a7r3_laea3_vaf_l1.ko  (Stage 1: Layer 1 only, 8 sites / 32 B)
-  - build/a7r3_laea3_vaf.ko     (Stage 2: Layer 1 + Layer 2, 23 sites / 80 B)
+  - build/a7r3_laea3_vaf.ko     (Stage 2: Layer 1 + Layer 2, 28 sites / 94 B)
 
 Toolchain auto-detection order:
   1. --llvm-bin / A7R3_LLVM_BIN / PATH / C:\\Program Files\\LLVM\\bin
@@ -351,6 +351,36 @@ def verify_against_avcam(avcam_path: Path) -> None:
     if hw_fppd_6844 != 0xBF00:
         raise RuntimeError(
             f"Unexpected instruction at 0x637d6844 after patches: {hw_fppd_6844:#06x} != 0xbf00"
+        )
+
+    # Double-check v6a Movie-AF 0x637e9800() gate patches (#23..#26).
+    for va, exp_hw in (
+        (0x637E432E, 0xBF00),
+        (0x637F78B8, 0xBF00),
+        (0x637F90C4, 0xBF00),
+        (0x637CE9CE, 0x2000),
+        (0x637CE9D0, 0xBF00),
+    ):
+        hw_v6 = struct.unpack_from("<H", work, va - AVCAM_BASE)[0]
+        if hw_v6 != exp_hw:
+            raise RuntimeError(
+                f"Unexpected instruction at {va:#010x} after patches: {hw_v6:#06x} != {exp_hw:#06x}"
+            )
+
+    # Double-check v6b Movie-AF direct msg 0x1D focus drive call (#27: bl 0x63d004e8).
+    hw1_574, hw2_574 = struct.unpack_from("<HH", work, 0x637EA574 - AVCAM_BASE)
+    s = (hw1_574 >> 10) & 1
+    j1 = (hw2_574 >> 13) & 1
+    j2 = (hw2_574 >> 11) & 1
+    i1 = (~(j1 ^ s)) & 1
+    i2 = (~(j2 ^ s)) & 1
+    imm = (s << 24) | (i1 << 23) | (i2 << 22) | ((hw1_574 & 0x3FF) << 12) | ((hw2_574 & 0x7FF) << 1)
+    if s:
+        imm -= 1 << 25
+    target_574 = (0x637EA574 + 4 + imm) & 0xFFFFFFFF
+    if hw1_574 != 0xF115 or hw2_574 != 0xF7B8 or target_574 != 0x63D004E8:
+        raise RuntimeError(
+            f"Unexpected Thumb-2 BL at 0x637ea574: {hw1_574:#06x} {hw2_574:#06x} -> {target_574:#010x} != 0x63d004e8"
         )
 
 

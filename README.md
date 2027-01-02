@@ -7,6 +7,15 @@ ILCE-7RM3 v3.10 + LA-EA3 + SSM/SAM A 口镜头的纯 RAM 视频相位对焦研�
 
 ## 当前结果 / Current Results
 
+### v2-beta / 原生 RTOS 视频自动追焦（v6b）/ Native RTOS Video AF-C (v6b)
+
+[`a7r3_laea3_vaf_v6b.ko`](artifacts/v2-beta/a7r3_laea3_vaf_v6b.ko)：28 sites / 94 B，纯原生 RTOS `LC_MovieAF` + `0x63d004e8` 直发 `msg 0x1D` 通路，零节拍线程、零代码 cave、零运行期热切换。/ 28 sites / 94 B, using the native RTOS `LC_MovieAF` path and direct `msg 0x1D` dispatch via `0x63d004e8`, with zero pacer threads, code caves, or runtime hot-swapping.
+
+- 实机已确认无半按视频连续相位自动追焦生效。/ Confirmed on hardware: autonomous continuous phase-detect Movie AF-C works without holding half-press.
+- 已知待修问题 / Known issues：
+  - 直接拨电源开关关机再开需等待约 10 秒才恢复画面（开机后补丁仍保留在内存且自动追焦有效）。/ Direct power-switch off/on takes ~10 s to show the screen (the patch remains resident and AF-C stays active).
+  - 进入机身「省电模式（Power Save）」后会黑屏且无法唤醒操作，需拔插电池恢复（当前请调长省电时间或避免触发自动休眠）。/ Entering camera Power Save mode causes an unresponsive black screen requiring battery removal (temporarily extend or avoid Power Save).
+
 ### v1 / v5e 稳定基线 / Stable Baseline
 
 [`a7r3_laea3_vaf_v5e.ko`](artifacts/v1/a7r3_laea3_vaf_v5e.ko)：23 sites / 80 B，无节拍线程、代码 cave 或运行时切换。/ 23 sites / 80 B, with no pacer thread, code cave, or runtime switching.

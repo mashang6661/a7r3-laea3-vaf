@@ -20,7 +20,7 @@
 #define A7R3_LAEA3_LAYER2  2u
 
 #define A7R3_LAEA3_L1_COUNT     8u
-#define A7R3_LAEA3_TOTAL_COUNT  23u
+#define A7R3_LAEA3_TOTAL_COUNT  28u
 
 struct a7r3_patch_rec {
     uint32_t va;
@@ -189,6 +189,43 @@ static const struct a7r3_patch_rec g_laea3_patches[A7R3_LAEA3_TOTAL_COUNT] = {
     { 0x637d6844u, 2u, A7R3_LAEA3_LAYER2,
       { 0x48, 0xb9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
       { 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 23: v6a - bypass 0x637e9800() inhibit force-set in per-frame AF cmd
+     *   dispatcher (0x637e432e, 2 B).  When 0x637e9800() returns 1 (LA-EA3),
+     *   bne #0x637e43d8 forces [0x642140ec+0x15]=1 every frame, killing all
+     *   LC_MovieAF motor output at 0x637ea358.  Bypassing lets Movie 0x0207/0x0209
+     *   clear it to 0 while keeping Still LV & power-off 0x021f/0x0283 natively 1.
+     *   r0 is dead after this branch.  bne #0x637e43d8 -> nop */
+    { 0x637e432eu, 2u, A7R3_LAEA3_LAYER2,
+      { 0x53, 0xd1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 24: v6a - bypass 0x637e9800() gate inside LC_MovieAF Branch 1
+     *   (0x637f78b8, 2 B).  r0 is dead afterward.  cbnz r0, #0x637f78e0 -> nop */
+    { 0x637f78b8u, 2u, A7R3_LAEA3_LAYER2,
+      { 0x90, 0xb9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 25: v6a - bypass 0x637e9800() gate inside LC_MovieAF Branch 2 (Hybrid
+     *   PDAF Movie AF, 0x637f90c4, 2 B).  r0 is dead afterward.
+     *   cbnz r0, #0x637f90e6 -> nop */
+    { 0x637f90c4u, 2u, A7R3_LAEA3_LAYER2,
+      { 0x78, 0xb9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 26: v6a - force 0x637e9800() result to 0 inside 0x637ce9a8 (0x637ce9ce, 4 B).
+     *   Reached only when [0x64213ab8+0x91]!=0 (Movie mode).  Must replace the call
+     *   with movs r0,#0; nop (not just nop the branch) so the following
+     *   0x637ce9d4: adds r0,#2 computes 2 (not 3) for 0x637d7bfc(2). */
+    { 0x637ce9ceu, 4u, A7R3_LAEA3_LAYER2,
+      { 0x1a, 0xf0, 0x17, 0xff, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x00, 0x20, 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 27: v6b - route Movie AF-C (cf7==0) focus drive at 0x637ea574 from
+     *   0x63d0043c (0x638566bc, which diverts lens_type==5 via 0x63857980()==1
+     *   into the A-mount stop-and-wait FSM / lens_info[0x4e] filter) to
+     *   0x63d004e8(target_pos, 0), matching all 6 Still/S1 LA-EA3 PDAF drive
+     *   callsites (0x6380f488, 0x63ce4ed2, etc.).  Entry ABI already provides
+     *   r0=[sp,#0x1c] (non-zero target_pos) and r1=0 (from 0x637ea59e..a2).
+     *   bl #0x63d0043c (15 f1 62 f7) -> bl #0x63d004e8 (15 f1 b8 f7). */
+    { 0x637ea574u, 4u, A7R3_LAEA3_LAYER2,
+      { 0x15, 0xf1, 0x62, 0xf7, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x15, 0xf1, 0xb8, 0xf7, 0, 0, 0, 0, 0, 0, 0, 0 } },
 };
 
 static inline int a7r3_mem_eq(const unsigned char *a, const unsigned char *b, uint32_t n)

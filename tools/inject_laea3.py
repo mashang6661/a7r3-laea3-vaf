@@ -20,7 +20,7 @@ BUILD_DIR = PROJECT_DIR / "build"
 EXT_TOOLS_DIR = Path(
     os.environ.get(
         "A7R3_EXT_TOOLS_DIR",
-        str(PROJECT_DIR.parent / "la-ea3-fw-analysis" / "a7r3-ram-extension-menu" / "tools"),
+        r"C:\Users\67137\.gemini\antigravity\scratch\la-ea3-fw-analysis\a7r3-ram-extension-menu\tools",
     )
 )
 
@@ -141,10 +141,33 @@ def _print_dmesg_and_modules(sh) -> None:
     print(mods if mods else "(none)")
     print("=== dmesg (a7r3_laea3) ===")
     log = sh(
-        "/bin/busybox dmesg | /bin/busybox grep a7r3_laea3 | /bin/busybox tail -n 120 || true",
+        "/bin/busybox dmesg | /bin/busybox grep a7r3_laea3 || true",
         timeout=20,
     ).strip()
     print(log if log else "(no a7r3_laea3 lines in dmesg)")
+
+
+def _read_wake_locks(sh) -> str:
+    try:
+        out = sh("/bin/busybox cat /sys/power/wake_lock 2>/dev/null || true", timeout=10).strip()
+        return out if out else "(empty)"
+    except Exception as exc:
+        return f"(read error: {exc})"
+
+
+def _ensure_wake_unlocked(sh) -> str:
+    """Never hold 'keepalive'; unlock any leftover lock from prior runs."""
+    before = _read_wake_locks(sh)
+    print(f"[*] /sys/power/wake_lock (before): {before}")
+    if "keepalive" in before:
+        try:
+            sh("echo -n 'keepalive' > /sys/power/wake_unlock 2>/dev/null || true", timeout=10)
+            after = _read_wake_locks(sh)
+            print(f"[*] /sys/power/wake_lock (after unlock): {after}")
+            return after
+        except Exception as exc:
+            print(f"[!] 释放 keepalive wake_unlock 失败: {exc}")
+    return before
 
 
 def _open_session(d, w, *, keep_driver: bool, no_driver_guard: bool, force: bool):
@@ -167,9 +190,17 @@ def _run_with_service_session(d, w, *, keep_driver: bool, no_driver_guard: bool,
     with guard_ctx:
         with d.open_usb_drivers() as driver:
             dev = d.ensure_service_terminal(driver, force=force, on_wait_senser=wait_cb)
-            backend = d.SenserPlatformBackend(d.SonySenserCamera(dev))
+            cam = d.SonySenserCamera(dev)
+            backend = d.SenserPlatformBackend(cam)
             sh = lambda cmd, timeout=15: d.shell_command(dev, cmd, timeout=timeout)
-            return int(fn(backend, sh) or 0)
+            try:
+                return int(fn(backend, sh) or 0)
+            finally:
+                try:
+                    cam.setTerminalEnable(False)
+                    print("[*] 已关闭 Service Mode 终端 (setTerminalEnable(False))")
+                except Exception as exc:
+                    print(f"[!] 关闭 Service Mode 终端失败: {exc}")
 
 
 def _cmd_status(d, w) -> int:
@@ -197,7 +228,7 @@ def _cmd_probe(d, w, args) -> int:
     print(f"[*] 阶段 0 只读探针: {ko_path} ({len(ko_bytes)} B, mod={mod_name})")
 
     def body(backend, sh) -> int:
-        sh("echo -n 'keepalive' > /sys/power/wake_lock 2>/dev/null || true")
+        _ensure_wake_unlocked(sh)
         d.check_tmpbt_space(sh, len(ko_bytes) + 4096)
         if mod_name in _loaded_module_names(sh):
             print(f"[*] 发现残留模块 {mod_name}，先卸载...")
@@ -239,7 +270,7 @@ def _cmd_load_patch(d, w, args, key: str) -> int:
     print(f"[*] 加载补丁模块 [{key}]: {ko_path} ({len(ko_bytes)} B, mod={mod_name})")
 
     def body(backend, sh) -> int:
-        sh("echo -n 'keepalive' > /sys/power/wake_lock 2>/dev/null || true")
+        _ensure_wake_unlocked(sh)
         d.check_tmpbt_space(sh, len(ko_bytes) + 4096)
         _unload_all_known(sh, remove_files=True)
         remote_ko = f"/tmp_bt/{ko_path.name}"
@@ -249,6 +280,8 @@ def _cmd_load_patch(d, w, args, key: str) -> int:
         ins_out = d._run_insmod(sh, remote_ko, mod_name)
         print(ins_out.strip())
         _print_dmesg_and_modules(sh)
+        after = _read_wake_locks(sh)
+        print(f"[*] /sys/power/wake_lock (final): {after}")
         return 0
 
     return _run_with_service_session(
@@ -272,7 +305,7 @@ def _cmd_probe_then_full(d, w, args) -> int:
     )
 
     def body(backend, sh) -> int:
-        sh("echo -n 'keepalive' > /sys/power/wake_lock 2>/dev/null || true")
+        _ensure_wake_unlocked(sh)
         d.check_tmpbt_space(sh, len(probe_bytes) + len(full_bytes) + 8192)
 
         if probe_mod in _loaded_module_names(sh):
@@ -324,6 +357,7 @@ def _cmd_probe_then_full(d, w, args) -> int:
 def _cmd_unload(d, w, args) -> int:
     def body(_backend, sh) -> int:
         _unload_all_known(sh, remove_files=True)
+        sh("echo -n 'keepalive' > /sys/power/wake_unlock 2>/dev/null || true", timeout=10)
         _print_dmesg_and_modules(sh)
         return 0
 

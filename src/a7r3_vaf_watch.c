@@ -71,6 +71,17 @@
 #define VA_GLOBAL_AF_CMD     0x6460a44cu
 #define VA_AF_WINDOW_DST     0x64654b06u
 #define VA_AF_WINDOW_SRC     0x64654b35u
+#define VA_MOV_KILL_15       0x64214101u /* 0x642140ec + 0x15 */
+#define VA_MOV_3AB8          0x64213ab8u
+#define VA_LC_RAN_E2B        0x64654e2bu
+#define VA_LC_CTRL_83FE      0x646183feu
+#define VA_CFG_117E          0x6462117eu
+#define VA_CF7FA4_2CA        0x640de762u /* 0x640de498 + 0x2ca */
+#define VA_ST_4E             0x64213196u /* 0x64213148 + 0x4e */
+#define VA_INH_73            0x64625d11u /* 0x64625c9e + 0x73 */
+#define VA_FLG_ABE           0x64654abeu
+#define VA_LC_SPD_BR1        0x6460a6dau
+#define VA_LC_SPD_BR2        0x6460a728u
 
 static const volatile uint8_t *g_map = NULL;
 
@@ -211,6 +222,30 @@ struct vaf_snap {
     uint8_t  native_auto_override_flag;
     uint8_t  af_window_dst[12];
     uint8_t  af_window_src[12];
+    uint8_t  mov_kill_15;
+    uint8_t  mov_en_27;
+    uint8_t  mov_29;
+    uint8_t  mov_out_dir;
+    uint8_t  mov_mode_91;
+    uint32_t mov_spd_5c;
+    uint32_t mov_out_delta;
+    uint32_t mov_out_spd;
+    uint8_t  lc_ran_e2b;
+    uint8_t  lc_br_3;
+    uint8_t  lc_ff;
+    uint8_t  lc_flags[7]; /* +0x4b,+0x4d,+0x4e,+0x4f,+0x50,+0x51,+0x55 */
+    uint8_t  cfg_11;
+    uint8_t  cfg_1a;
+    uint8_t  cf7fa4_2ca;
+    uint8_t  st_4e;
+    uint8_t  inh_73;
+    uint8_t  flg_abe;
+    uint8_t  af_37;
+    uint8_t  af_16a;
+    uint8_t  af_1bc;
+    uint32_t af_58;
+    uint16_t lc_spd_br1;
+    uint16_t lc_spd_br2;
     int      im_pid;
     uint32_t mwf_base;
     uint32_t inh_tbl_ptr;
@@ -402,7 +437,10 @@ static void capture_snap(struct vaf_snap *s, int im_mem_fd, int im_pid, uint32_t
     s->g_640e0833[1] = rd8(VA_G_640E0800 + 0x34u);
 
     s->af_obj = rd32(VA_AF_OBJ_SLOT);
-    if (in_win(s->af_obj, 0x1b3u)) {
+    if (in_win(s->af_obj, 0x1c0u)) {
+        s->af_37 = rd8(s->af_obj + 0x37u);
+        s->af_58 = ((s->af_obj & 3u) == 0u) ? rd32(s->af_obj + 0x58u) : 0xffffffffu;
+        s->af_16a = rd8(s->af_obj + 0x16au);
         s->af_state = rd8(s->af_obj + 0x188u);
         s->af_1a4 = ((s->af_obj & 3u) == 0u) ? rd32(s->af_obj + 0x1a4u) : 0xffffffffu;
         s->af_1a8 = rd8(s->af_obj + 0x1a8u);
@@ -411,13 +449,18 @@ static void capture_snap(struct vaf_snap *s, int im_mem_fd, int im_pid, uint32_t
             rd16(s->af_obj + 0x1b2u) : 0xffffu;
         s->af_obj_prev_4a = ((s->af_obj & 1u) == 0u) ?
             rd16(s->af_obj + 0x4au) : 0xffffu;
+        s->af_1bc = rd8(s->af_obj + 0x1bcu);
     } else {
+        s->af_37 = 0xffu;
+        s->af_58 = 0xffffffffu;
+        s->af_16a = 0xffu;
         s->af_state = 0xffu;
         s->af_1a4 = 0xffffffffu;
         s->af_1a8 = 0xffu;
         s->af_drive_mode_1b0 = 0xffu;
         s->af_obj_cmd_1b2 = 0xffffu;
         s->af_obj_prev_4a = 0xffffu;
+        s->af_1bc = 0xffu;
     }
     s->af_engine_drive_state = rd8(0x64654cd2u);
     s->af_engine_override_bd5 = rd8(0x64654bd5u);
@@ -463,6 +506,33 @@ static void capture_snap(struct vaf_snap *s, int im_mem_fd, int im_pid, uint32_t
         s->af_window_dst[i] = rd8(VA_AF_WINDOW_DST + i);
     for (i = 0u; i < 12u; i++)
         s->af_window_src[i] = rd8(VA_AF_WINDOW_SRC + i);
+
+    {
+        static const uint32_t lcf_offs[7] = {
+            0x4bu, 0x4du, 0x4eu, 0x4fu, 0x50u, 0x51u, 0x55u
+        };
+        s->mov_kill_15 = rd8(VA_MOV_KILL_15);
+        s->mov_en_27 = rd8(VA_MOV_3AB8 + 0x27u);
+        s->mov_29 = rd8(VA_MOV_3AB8 + 0x29u);
+        s->mov_spd_5c = rd32(VA_MOV_3AB8 + 0x5cu);
+        s->mov_out_delta = rd32(VA_MOV_3AB8 + 0x88u);
+        s->mov_out_spd = rd32(VA_MOV_3AB8 + 0x8cu);
+        s->mov_out_dir = rd8(VA_MOV_3AB8 + 0x90u);
+        s->mov_mode_91 = rd8(VA_MOV_3AB8 + 0x91u);
+        s->lc_ran_e2b = rd8(VA_LC_RAN_E2B);
+        s->lc_br_3 = rd8(VA_LC_CTRL_83FE + 3u);
+        s->lc_ff = rd8(VA_LC_CTRL_83FE + 0xffu);
+        for (i = 0u; i < 7u; i++)
+            s->lc_flags[i] = rd8(VA_LC_CTRL_83FE + lcf_offs[i]);
+        s->cfg_11 = rd8(VA_CFG_117E + 0x11u);
+        s->cfg_1a = rd8(VA_CFG_117E + 0x1au);
+        s->cf7fa4_2ca = rd8(VA_CF7FA4_2CA);
+        s->st_4e = rd8(VA_ST_4E);
+        s->inh_73 = rd8(VA_INH_73);
+        s->flg_abe = rd8(VA_FLG_ABE);
+        s->lc_spd_br1 = rd16(VA_LC_SPD_BR1);
+        s->lc_spd_br2 = rd16(VA_LC_SPD_BR2);
+    }
 
     s->im_pid = im_pid;
     s->mwf_base = mwf_base;
@@ -590,6 +660,20 @@ static void print_snap(FILE *fp, uint32_t tick, const struct vaf_snap *s)
             (unsigned)s->hyb_7e7b44, (unsigned)s->hyb_7e7b7c,
             (unsigned)s->hyb_ec, (unsigned)s->hyb_ed, (unsigned)s->hyb_ef,
             s->af_mode_c04, s->af_mode_c08, (unsigned)s->gate_c2e40);
+    fprintf(fp, "  movieaf kill15=%02x en27=%02x m29=%02x m91=%02x ran=%02x br3=%02x ff=%02x cfg11=%02x cfg1a=%02x cf7=%02x st4e=%02x inh73=%02x abe=%02x\n",
+            (unsigned)s->mov_kill_15, (unsigned)s->mov_en_27, (unsigned)s->mov_29,
+            (unsigned)s->mov_mode_91, (unsigned)s->lc_ran_e2b, (unsigned)s->lc_br_3,
+            (unsigned)s->lc_ff, (unsigned)s->cfg_11, (unsigned)s->cfg_1a,
+            (unsigned)s->cf7fa4_2ca, (unsigned)s->st_4e, (unsigned)s->inh_73,
+            (unsigned)s->flg_abe);
+    fprintf(fp, "  movieaf2 af37=%02x af58=%08x af16a=%02x af1bc=%02x spd5c=%08x out=%08x/%08x/%02x lcspd=%04x/%04x lcf=%02x%02x%02x%02x%02x%02x%02x\n",
+            (unsigned)s->af_37, s->af_58, (unsigned)s->af_16a, (unsigned)s->af_1bc,
+            s->mov_spd_5c, s->mov_out_delta, s->mov_out_spd, (unsigned)s->mov_out_dir,
+            (unsigned)s->lc_spd_br1, (unsigned)s->lc_spd_br2,
+            (unsigned)s->lc_flags[0], (unsigned)s->lc_flags[1],
+            (unsigned)s->lc_flags[2], (unsigned)s->lc_flags[3],
+            (unsigned)s->lc_flags[4], (unsigned)s->lc_flags[5],
+            (unsigned)s->lc_flags[6]);
     fprintf(fp, "  im pid=%d mwf=%08x inh_tbl=%08x",
             s->im_pid, s->mwf_base, s->inh_tbl_ptr);
     if (s->inh_row0_ok)
