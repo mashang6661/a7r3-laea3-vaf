@@ -20,7 +20,7 @@
 #define A7R3_LAEA3_LAYER2  2u
 
 #define A7R3_LAEA3_L1_COUNT     8u
-#define A7R3_LAEA3_TOTAL_COUNT  28u
+#define A7R3_LAEA3_TOTAL_COUNT  31u
 
 struct a7r3_patch_rec {
     uint32_t va;
@@ -197,7 +197,11 @@ static const struct a7r3_patch_rec g_laea3_patches[A7R3_LAEA3_TOTAL_COUNT] = {
      *   r0 is dead after this branch.  bne #0x637e43d8 -> nop */
     { 0x637e432eu, 2u, A7R3_LAEA3_LAYER2,
       { 0x53, 0xd1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-      { 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+      { 0x34, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 27: v6e_safe - keep kill15=1 for 0x0283 and every non-0x0207/0x0209 cmd */
+    { 0x637e43a6u, 2u, A7R3_LAEA3_LAYER2,
+      { 0x08, 0xd1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x17, 0xd1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     /* 24: v6a - bypass 0x637e9800() gate inside LC_MovieAF Branch 1
      *   (0x637f78b8, 2 B).  r0 is dead afterward.  cbnz r0, #0x637f78e0 -> nop */
     { 0x637f78b8u, 2u, A7R3_LAEA3_LAYER2,
@@ -216,16 +220,24 @@ static const struct a7r3_patch_rec g_laea3_patches[A7R3_LAEA3_TOTAL_COUNT] = {
     { 0x637ce9ceu, 4u, A7R3_LAEA3_LAYER2,
       { 0x1a, 0xf0, 0x17, 0xff, 0, 0, 0, 0, 0, 0, 0, 0 },
       { 0x00, 0x20, 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0 } },
-    /* 27: v6b - route Movie AF-C (cf7==0) focus drive at 0x637ea574 from
-     *   0x63d0043c (0x638566bc, which diverts lens_type==5 via 0x63857980()==1
-     *   into the A-mount stop-and-wait FSM / lens_info[0x4e] filter) to
-     *   0x63d004e8(target_pos, 0), matching all 6 Still/S1 LA-EA3 PDAF drive
-     *   callsites (0x6380f488, 0x63ce4ed2, etc.).  Entry ABI already provides
-     *   r0=[sp,#0x1c] (non-zero target_pos) and r1=0 (from 0x637ea59e..a2).
-     *   bl #0x63d0043c (15 f1 62 f7) -> bl #0x63d004e8 (15 f1 b8 f7). */
-    { 0x637ea574u, 4u, A7R3_LAEA3_LAYER2,
-      { 0x15, 0xf1, 0x62, 0xf7, 0, 0, 0, 0, 0, 0, 0, 0 },
-      { 0x15, 0xf1, 0xb8, 0xf7, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 28: v6f_ssm_nocancel - stop 0x638566bc SSM branch from canceling
+     *   prev drive every frame (0x6385672a: bl #0x63855be4 -> nop; nop).
+     *   Lets native SSM FSM 0x6385623c gate msg 0x1D via 0x63855ce8(). */
+    { 0x6385672au, 4u, A7R3_LAEA3_LAYER2,
+      { 0xff, 0xf7, 0x5b, 0xfa, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x00, 0xbf, 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 29: v6g_ssm_fast - skip 0x64655e34==0 -> msg 0x1C detour in SSM FSM State 1
+     *   (0x63856268: cbz r3, #0x6385628a -> nop). */
+    { 0x63856268u, 2u, A7R3_LAEA3_LAYER2,
+      { 0x7b, 0xb1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x00, 0xbf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    /* 30: v6g_ssm_fast - jump directly from SSM FSM State 1 (abs flags==0) to
+     *   State 3 (0x638562bc), which gates on 0x63855ce8() UART busy before calling
+     *   safe 0x63d02396(target,0,0,0,0,0,0) + 0x6385587c() + state=0.
+     *   Eliminates the 2-tick reset race caused by 0x6385674e every frame. */
+    { 0x63856274u, 2u, A7R3_LAEA3_LAYER2,
+      { 0x06, 0xd0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+      { 0x22, 0xd0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
 };
 
 static inline int a7r3_mem_eq(const unsigned char *a, const unsigned char *b, uint32_t n)

@@ -193,14 +193,7 @@ def _run_with_service_session(d, w, *, keep_driver: bool, no_driver_guard: bool,
             cam = d.SonySenserCamera(dev)
             backend = d.SenserPlatformBackend(cam)
             sh = lambda cmd, timeout=15: d.shell_command(dev, cmd, timeout=timeout)
-            try:
-                return int(fn(backend, sh) or 0)
-            finally:
-                try:
-                    cam.setTerminalEnable(False)
-                    print("[*] 已关闭 Service Mode 终端 (setTerminalEnable(False))")
-                except Exception as exc:
-                    print(f"[!] 关闭 Service Mode 终端失败: {exc}")
+            return int(fn(backend, sh) or 0)
 
 
 def _cmd_status(d, w) -> int:
